@@ -133,6 +133,14 @@ You can also pre-generate demo assets from the CLI:
 python -m src.sample_data
 ```
 
+### Streamlit Cloud Deployment
+
+This repo includes [packages.txt](packages.txt) (`libgl1`, `libglib2.0-0`) required by OpenCV (`cv2`, pulled in by `rapidocr-onnxruntime`) on Linux containers.
+
+1. Push the repository (including `packages.txt` and `requirements.txt`) to GitHub.
+2. In Streamlit Cloud, deploy `app.py`.
+3. Optionally add `GEMINI_API_KEY = "your_key"` in **App Settings → Secrets** (or reboot the app after pushing `packages.txt` so the OS packages are installed).
+
 ---
 
 ## Running Tests

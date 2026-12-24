@@ -156,3 +156,4 @@ pytest -v
 ## Limitations
 
 Digital image analysis is a **triage aid**, not a replacement for physical inspection of holograms, UV marks, microprint, embossed seals, or smartcard/NFC credentials. JPEG re-saving (e.g. screenshots or messaging apps) and harsh flash glare can trigger benign forensic anomalies—always escalate flagged cards to trained personnel.
+demo link : https://id-shield-ai.streamlit.app/

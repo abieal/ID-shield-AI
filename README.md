@@ -7,6 +7,7 @@ It combines **RapidOCR** text extraction, **SQLite** authoritative identity veri
 > **Important Principle:** ID Shield never treats an AI visual guess or a single image forensic metric as definitive proof of forgery. Authoritative registry conflicts are clearly distinguished from heuristic tampering indicators and probabilistic AI observations. Low-quality or inconclusive scans return **`SUSPICIOUS`** (`Inconclusive`) rather than false `FAKE` verdicts.
 
 ---
+screen recordings & pictures :https://drive.google.com/drive/folders/1KgxL24o-nYwkxmQpz-oE3MmmVo8eHevT?usp=sharing
 
 ## Features
 

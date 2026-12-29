@@ -234,3 +234,50 @@ def test_gemini_missing_key_never_hardcodes_result(monkeypatch):
     assert res.available is False
     assert res.status == "unavailable"
     assert res.visual_risk_score is None
+
+
+def test_gemini_schema_has_no_additional_properties():
+    """Ensure Gemini Developer API JSON schema and validator omit `additionalProperties` keys."""
+    from src.gemini_inspector import _GEMINI_RESPONSE_JSON_SCHEMA, _GeminiPayloadSchema
+
+    def _contains_key(obj, target: str) -> bool:
+        if isinstance(obj, dict):
+            if target in obj:
+                return True
+            return any(_contains_key(v, target) for v in obj.values())
+        if isinstance(obj, list):
+            return any(_contains_key(item, target) for item in obj)
+        return False
+
+    assert not _contains_key(_GEMINI_RESPONSE_JSON_SCHEMA, "additionalProperties")
+    assert not _contains_key(_GeminiPayloadSchema.model_json_schema(), "additionalProperties")
+    assert not _contains_key(_GEMINI_RESPONSE_JSON_SCHEMA, "$defs")
+    assert not _contains_key(_GEMINI_RESPONSE_JSON_SCHEMA, "$ref")
+
+    # Validate representative response locally with Pydantic
+    sample_output = {
+        "visual_risk_score": 12.5,
+        "appears_consistent": True,
+        "summary": "Text layout and photo edges appear broadly consistent.",
+        "photo_alteration_notes": ["No obvious pasted edge observed."],
+        "layout_text_notes": ["Baselines appear aligned."],
+        "document_characteristics": ["Standard card layout."],
+        "concerns": [
+            {
+                "area": "lighting",
+                "description": "Mild synthetic brightness contrast.",
+                "severity": "info",
+                "confidence": 0.4,
+            }
+        ],
+        "ocr_hints": {
+            "id_number": "NIU2026-0101",
+            "name": "Aarav Sharma",
+            "department": "Computer Science",
+            "institution": "Northbridge Institute of Technology",
+            "valid_until": "2028-06-30",
+        },
+    }
+    validated = _GeminiPayloadSchema.model_validate(sample_output)
+    assert validated.visual_risk_score == 12.5
+    assert validated.ocr_hints.id_number == "NIU2026-0101"

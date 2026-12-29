@@ -21,8 +21,18 @@ from src.models import GeminiConcern, GeminiInspectionResult
 from src.security import redact_sensitive_text
 
 
+class _GeminiOCRHints(BaseModel):
+    """Explicit OCR hint fields (avoids `additionalProperties` from free-form dicts)."""
+
+    id_number: Optional[str] = None
+    name: Optional[str] = None
+    department: Optional[str] = None
+    institution: Optional[str] = None
+    valid_until: Optional[str] = None
+
+
 class _GeminiPayloadSchema(BaseModel):
-    """Structured JSON schema requested from Gemini Vision."""
+    """Local Pydantic validator for structured JSON returned by Gemini Vision."""
 
     visual_risk_score: float = Field(ge=0.0, le=100.0)
     appears_consistent: bool
@@ -31,7 +41,86 @@ class _GeminiPayloadSchema(BaseModel):
     layout_text_notes: list[str] = Field(default_factory=list)
     document_characteristics: list[str] = Field(default_factory=list)
     concerns: list[GeminiConcern] = Field(default_factory=list)
-    ocr_hints: dict[str, Optional[str]] = Field(default_factory=dict)
+    ocr_hints: _GeminiOCRHints = Field(default_factory=_GeminiOCRHints)
+
+
+# Explicit JSON Schema compatible with the Gemini Developer API (`response_json_schema`).
+# Contains no `additionalProperties`, `$defs`, or `$ref` keys.
+_GEMINI_RESPONSE_JSON_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "visual_risk_score": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 100.0,
+            "description": "Probabilistic visual risk cue from 0 (consistent) to 100 (strong visual anomalies).",
+        },
+        "appears_consistent": {
+            "type": "boolean",
+            "description": "Whether the card's visual appearance looks broadly consistent.",
+        },
+        "summary": {
+            "type": "string",
+            "description": "Cautious summary explaining visible observations and any image limitations.",
+        },
+        "photo_alteration_notes": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Visible observations about photo edges, seams, lighting, color, sharpness, or warping.",
+        },
+        "layout_text_notes": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Observations about text alignment, fonts, baselines, spacing, or overtyping cues.",
+        },
+        "document_characteristics": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Observations about logos, borders, reflections, glare, blur, or missing standard elements.",
+        },
+        "concerns": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "area": {"type": "string"},
+                    "description": {"type": "string"},
+                    "severity": {
+                        "type": "string",
+                        "enum": ["info", "low", "medium", "high"],
+                    },
+                    "confidence": {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                    },
+                },
+                "required": ["area", "description", "severity", "confidence"],
+            },
+        },
+        "ocr_hints": {
+            "type": "object",
+            "properties": {
+                "id_number": {"type": "string", "nullable": True},
+                "name": {"type": "string", "nullable": True},
+                "department": {"type": "string", "nullable": True},
+                "institution": {"type": "string", "nullable": True},
+                "valid_until": {"type": "string", "nullable": True},
+            },
+            "required": ["id_number", "name", "department", "institution", "valid_until"],
+        },
+    },
+    "required": [
+        "visual_risk_score",
+        "appears_consistent",
+        "summary",
+        "photo_alteration_notes",
+        "layout_text_notes",
+        "document_characteristics",
+        "concerns",
+        "ocr_hints",
+    ],
+}
 
 
 _INSPECTION_PROMPT = """
@@ -110,7 +199,7 @@ def inspect_id_with_gemini(pil_image: Image.Image) -> GeminiInspectionResult:
             config=types.GenerateContentConfig(
                 temperature=0.1,
                 response_mime_type="application/json",
-                response_schema=_GeminiPayloadSchema,
+                response_json_schema=_GEMINI_RESPONSE_JSON_SCHEMA,
             ),
         )
 
@@ -120,6 +209,12 @@ def inspect_id_with_gemini(pil_image: Image.Image) -> GeminiInspectionResult:
 
         parsed_json = json.loads(_extract_json_block(raw_text))
         payload = _GeminiPayloadSchema.model_validate(parsed_json)
+
+        ocr_hints_clean = {
+            k: (str(v).strip() if v is not None else None)
+            for k, v in payload.ocr_hints.model_dump().items()
+            if k in {"id_number", "name", "department", "institution", "valid_until"}
+        }
 
         return GeminiInspectionResult(
             available=True,
@@ -131,11 +226,7 @@ def inspect_id_with_gemini(pil_image: Image.Image) -> GeminiInspectionResult:
             layout_text_notes=payload.layout_text_notes[:6],
             document_characteristics=payload.document_characteristics[:6],
             concerns=payload.concerns[:8],
-            ocr_hints={
-                k: (str(v).strip() if v is not None else None)
-                for k, v in payload.ocr_hints.items()
-                if k in {"id_number", "name", "department", "institution", "valid_until"}
-            },
+            ocr_hints=ocr_hints_clean,
             summary=payload.summary.strip(),
         )
     except Exception as exc:
